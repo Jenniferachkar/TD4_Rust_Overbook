@@ -1,36 +1,67 @@
-# High-Performance Order Book (Rust)
+# OrderBook en Rust
 
-Goal: squeeze hot-path latency below a nanosecond for best bid/ask, spread, and updates.
+## Description du projet
+Un OrderBook est un système de marché qui enregistre les ordres d’achat et de vente. Chaque ordre a un type (Bid pour achat, Ask pour vente), un prix et une quantité. Le moteur :
+- trie les bids du prix le plus élevé au plus bas ;
+- trie les asks du prix le plus bas au plus haut ;
+- produit un trade dès qu’un bid est supérieur ou égal à un ask.
 
-## Optimization Logic (What and Why)
-- **O(1) best bid/ask lookups:** `HashMap` for storage + `BinaryHeap` per side. We keep heaps for price discovery and lazily discard stale tops; best bid/ask reads are constant-time.
-- **Avoid duplicate heap pushes:** On rewrites we only push new prices; rewrites don’t bloat heaps, keeping refresh cheap.
-- **Pre-allocation:** Maps/heaps start with capacity to dodge rehash/realloc in bursts.
-- **Batch timing:** Bench harness measures ops in batches to hide stopwatch overhead and surface true inner-loop cost.
-- **Branch-light hot path:** Early returns on zero quantity, minimal control flow, and cached best prices reduce mispredicts and cache misses.
+Le programme affiche la profondeur (depth), le meilleur bid / meilleur ask, et l’état complet du carnet.
 
-## Layout
-- `src/main.rs` – Runs benchmarks.
-- `src/interfaces.rs` – `OrderBook` trait and shared types.
-- `src/orderbook.rs` – Optimized implementation (hash map + heaps + lazy deletion).
-- `src/benchmarks.rs` – Batched micro-benchmarks with percentile reporting.
+## Exemple d’entrée / sortie
+Input :
+```
+book.add_order(Bid, 100.0, 5);
+book.add_order(Ask, 98.0, 3);
+book.add_order(Bid, 101.0, 2);
+```
+Output :
+```
+Matched trade: 98.0 x 3
+Remaining order: Bid 101.0 x 2
+Orderbook:
+  Best Bid: 101.0
+  Best Ask: none
+```
 
-## Runbook
-1. Build optimized binary: `cargo build --release`
-2. Verify correctness: `cargo test`
-3. Measure performance: `cargo run --release`
+## Schéma de fonctionnement
+```
+          incoming order
+                 |
+   +-------------------------------+
+   |    Is it a Bid or an Ask ?    |
+   +-------------------------------+
+         |                    |
+       Bid                  Ask
+         |                    |
+Sort descending        Sort ascending
+Match if bid >= ask    Match if bid >= ask
+         |                    |
+       Trade               Trade
+```
 
-## Benchmarks Report
-- Update latency (avg, p50, p95, p99)
-- Best bid / best ask
-- Spread
-- Random reads
+## Structure du projet
+TD4_Rust_Overbook/
+│
+├── src/
+│   ├── main.rs         # interface console + scénario de test
+│   ├── interfaces.rs   # structures d’ordres, enums, traits
+│   ├── orderbook.rs    # moteur du carnet + matching
+│   └── benchmarks.rs   # tests de performance
 
-## Correctness Coverage
-- Basic bid/ask insertion and queries
-- Updates, overwrites, removals
+## Matching algorithm
+- Lorsqu’un Bid arrive : il est comparé au plus bas Ask ; si bid_price >= ask_price, il y a un match.
+- Lorsqu’un Ask arrive : il est comparé au plus haut Bid ; si ask_price <= bid_price, il y a un match.
+- Le moteur répète jusqu’à ce que l’ordre soit entièrement exécuté ; sinon, l’ordre restant est ajouté au carnet.
 
-## Push Further
-- Use a fixed-price grid (array indexing) if the price domain is bounded; eliminates hashing/heaps.
-- Try faster hashers (e.g., ahash) or custom no-hash storage for tighter constants.
-- Profile (`cargo flamegraph`, custom `cargo bench`) to find remaining cache/branch issues.
+## Compilation et exécution
+- Compiler et lancer : `cargo run`
+- Lancer les benchmarks : `cargo bench`
+
+## Tableau de complexité
+| Operation          | Complexity                        |
+|--------------------|-----------------------------------|
+| Insert Bid         | O(log n)                          |
+| Insert Ask         | O(log n)                          |
+| Match              | O(1) pour best bid/ask, O(log n) pour updates |
+| Full depth dump    | O(n)                              |
