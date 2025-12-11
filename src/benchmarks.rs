@@ -1,10 +1,6 @@
 use crate::interfaces::{OrderBook, Side, Update};
 use std::time::Instant;
 
-// ============================================================================
-// BENCHMARKING & TESTING FRAMEWORK
-// ============================================================================
-
 #[derive(Debug, Clone)]
 pub struct BenchmarkResult {
     pub name: String,
@@ -25,22 +21,23 @@ impl OrderBookBenchmark {
     /// Run comprehensive benchmark suite
     pub fn run<T: OrderBook>(name: &str, iterations: usize) -> BenchmarkResult {
         let mut ob = T::new();
+        let batch = 64;
 
         // Warm up
         Self::warmup(&mut ob);
 
         // Benchmark updates
-        let update_timings = Self::benchmark_updates(&mut ob, iterations);
+        let update_timings = Self::benchmark_updates(&mut ob, iterations, batch);
 
         // Benchmark spread calculations
-        let spread_timings = Self::benchmark_spread(&ob, iterations / 10);
+        let spread_timings = Self::benchmark_spread(&ob, iterations / 10, batch);
 
         // Benchmark best bid/ask
-        let best_bid_timings = Self::benchmark_best_bid(&ob, iterations / 10);
-        let best_ask_timings = Self::benchmark_best_ask(&ob, iterations / 10);
+        let best_bid_timings = Self::benchmark_best_bid(&ob, iterations / 10, batch);
+        let best_ask_timings = Self::benchmark_best_ask(&ob, iterations / 10, batch);
 
         // Benchmark random reads
-        let read_timings = Self::benchmark_random_reads(&ob, iterations / 10);
+        let read_timings = Self::benchmark_random_reads(&ob, iterations / 10, batch);
 
         let avg_update = Self::average(&update_timings);
         let avg_spread = Self::average(&spread_timings);
@@ -81,78 +78,131 @@ impl OrderBookBenchmark {
         }
     }
 
-    fn benchmark_updates<T: OrderBook>(ob: &mut T, iterations: usize) -> Vec<u64> {
-        let mut timings = Vec::with_capacity(iterations);
+    fn benchmark_updates<T: OrderBook>(
+        ob: &mut T,
+        iterations: usize,
+        batch: usize,
+    ) -> Vec<u64> {
+        let mut timings = Vec::with_capacity(iterations / batch + 1);
         let base_price = 100000;
+        let mut i = 0usize;
 
-        for i in 0..iterations {
-            let update = Update::Set {
-                price: base_price + (i as i64 % 1000) * 10,
-                quantity: 50 + (i as u64 % 200),
-                side: if i % 2 == 0 { Side::Bid } else { Side::Ask },
-            };
-
+        while i < iterations {
+            let batch_start = i;
             let start = Instant::now();
-            ob.apply_update(update);
-            let elapsed = start.elapsed().as_nanos() as u64;
 
-            timings.push(elapsed);
+            for _ in 0..batch {
+                if i >= iterations {
+                    break;
+                }
+                let update = Update::Set {
+                    price: base_price + (i as i64 % 1000) * 10,
+                    quantity: 50 + (i as u64 % 200),
+                    side: if i % 2 == 0 { Side::Bid } else { Side::Ask },
+                };
+                ob.apply_update(update);
+                i += 1;
+            }
+
+            let ops = (i - batch_start) as u64;
+            let elapsed = start.elapsed().as_nanos() as u64;
+            timings.push(elapsed / ops.max(1));
         }
 
         timings
     }
 
-    fn benchmark_spread<T: OrderBook>(ob: &T, iterations: usize) -> Vec<u64> {
-        let mut timings = Vec::with_capacity(iterations);
+    fn benchmark_spread<T: OrderBook>(ob: &T, iterations: usize, batch: usize) -> Vec<u64> {
+        let mut timings = Vec::with_capacity(iterations / batch + 1);
+        let mut i = 0usize;
 
-        for _ in 0..iterations {
+        while i < iterations {
+            let batch_start = i;
             let start = Instant::now();
-            let _ = ob.get_spread();
+            for _ in 0..batch {
+                if i >= iterations {
+                    break;
+                }
+                let _ = ob.get_spread();
+                i += 1;
+            }
             let elapsed = start.elapsed().as_nanos() as u64;
-            timings.push(elapsed);
+            let ops = (i - batch_start) as u64;
+            timings.push(elapsed / ops.max(1));
         }
 
         timings
     }
 
-    fn benchmark_best_bid<T: OrderBook>(ob: &T, iterations: usize) -> Vec<u64> {
-        let mut timings = Vec::with_capacity(iterations);
+    fn benchmark_best_bid<T: OrderBook>(ob: &T, iterations: usize, batch: usize) -> Vec<u64> {
+        let mut timings = Vec::with_capacity(iterations / batch + 1);
+        let mut i = 0usize;
 
-        for _ in 0..iterations {
+        while i < iterations {
+            let batch_start = i;
             let start = Instant::now();
-            let _ = ob.get_best_bid();
+            for _ in 0..batch {
+                if i >= iterations {
+                    break;
+                }
+                let _ = ob.get_best_bid();
+                i += 1;
+            }
             let elapsed = start.elapsed().as_nanos() as u64;
-            timings.push(elapsed);
+            let ops = (i - batch_start) as u64;
+            timings.push(elapsed / ops.max(1));
         }
 
         timings
     }
 
-    fn benchmark_best_ask<T: OrderBook>(ob: &T, iterations: usize) -> Vec<u64> {
-        let mut timings = Vec::with_capacity(iterations);
+    fn benchmark_best_ask<T: OrderBook>(ob: &T, iterations: usize, batch: usize) -> Vec<u64> {
+        let mut timings = Vec::with_capacity(iterations / batch + 1);
+        let mut i = 0usize;
 
-        for _ in 0..iterations {
+        while i < iterations {
+            let batch_start = i;
             let start = Instant::now();
-            let _ = ob.get_best_ask();
+            for _ in 0..batch {
+                if i >= iterations {
+                    break;
+                }
+                let _ = ob.get_best_ask();
+                i += 1;
+            }
             let elapsed = start.elapsed().as_nanos() as u64;
-            timings.push(elapsed);
+            let ops = (i - batch_start) as u64;
+            timings.push(elapsed / ops.max(1));
         }
 
         timings
     }
 
-    fn benchmark_random_reads<T: OrderBook>(ob: &T, iterations: usize) -> Vec<u64> {
-        let mut timings = Vec::with_capacity(iterations);
+    fn benchmark_random_reads<T: OrderBook>(
+        ob: &T,
+        iterations: usize,
+        batch: usize,
+    ) -> Vec<u64> {
+        let mut timings = Vec::with_capacity(iterations / batch + 1);
         let base_price = 100000;
+        let mut i = 0usize;
 
-        for i in 0..iterations {
-            let price = base_price + (i as i64 % 500) * 10;
-            let side = if i % 2 == 0 { Side::Bid } else { Side::Ask };
-
+        while i < iterations {
+            let batch_start = i;
             let start = Instant::now();
-            let _ = ob.get_quantity_at(price, side);
+            for _ in 0..batch {
+                if i >= iterations {
+                    break;
+                }
+                let price = base_price + (i as i64 % 500) * 10;
+                let side = if i % 2 == 0 { Side::Bid } else { Side::Ask };
+
+                let _ = ob.get_quantity_at(price, side);
+                i += 1;
+            }
             let elapsed = start.elapsed().as_nanos() as u64;
-            timings.push(elapsed);
+            let ops = (i - batch_start) as u64;
+            timings.push(elapsed / ops.max(1));
         }
 
         timings

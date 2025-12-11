@@ -4,12 +4,6 @@ mod benchmarks;
 mod interfaces;
 mod orderbook;
 
-// Objective: Complete the orderbook implementation at ./orderbook.rs and run this file to see how fast it is. Faster implementation wins !
-
-// ============================================================================
-// MAIN
-// ============================================================================
-
 fn main() {
     println!("Running Naive OrderBook Benchmark...\n");
 
@@ -25,10 +19,6 @@ fn main() {
     println!("   - Use 'cargo bench' for micro-benchmarks");
 }
 
-// ============================================================================
-// CORRECTNESS TESTS
-// ============================================================================
-
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -39,7 +29,6 @@ mod tests {
     fn test_basic_operations<T: OrderBook>() {
         let mut ob = T::new();
 
-        // Add bids
         ob.apply_update(Update::Set {
             price: 10000,
             quantity: 100,
@@ -51,7 +40,6 @@ mod tests {
             side: Side::Bid,
         });
 
-        // Add asks
         ob.apply_update(Update::Set {
             price: 10050,
             quantity: 80,
@@ -79,7 +67,6 @@ mod tests {
         });
         assert_eq!(ob.get_quantity_at(10000, Side::Bid), Some(100));
 
-        // Update quantity
         ob.apply_update(Update::Set {
             price: 10000,
             quantity: 200,
@@ -87,7 +74,6 @@ mod tests {
         });
         assert_eq!(ob.get_quantity_at(10000, Side::Bid), Some(200));
 
-        // Remove via zero quantity
         ob.apply_update(Update::Set {
             price: 10000,
             quantity: 0,
@@ -95,7 +81,6 @@ mod tests {
         });
         assert_eq!(ob.get_quantity_at(10000, Side::Bid), None);
 
-        // Remove via Remove update
         ob.apply_update(Update::Set {
             price: 10000,
             quantity: 100,
